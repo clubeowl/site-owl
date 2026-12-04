@@ -283,23 +283,33 @@ addEventListener('scroll',function(){hd.classList.toggle('s',scrollY>10)},{passi
 </script>
 
 <script type="module">
-import { initializeApp } from 'firebase/app';
+import { initializeApp, getApps } from 'firebase/app';
 import { getFirestore, collection, addDoc, doc, getDoc, serverTimestamp } from 'firebase/firestore';
 
 /* ============================================================
-   CONFIGURAÇÃO DO FIREBASE — PREENCHER ANTES DE PUBLICAR
-   Copiar os valores de: Firebase Console > Configurações do
-   projeto > Seus apps > app Web (clubeowl). Sem esses valores
-   o formulário não salva e a página de concluído não carrega.
+   CONFIGURAÇÃO DO FIREBASE — CARREGADA EM TEMPO DE EXECUÇÃO
+   A config do app Web (projeto Owl CRM) é buscada do Realtime
+   Database, nó publicConfig/firebase (leitura pública), para
+   que nenhuma chave fique embutida no código do site.
    ============================================================ */
-const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyAKt9bzn2tyCfIkllZ6l4I_VB_M4ky5fIU",
-  authDomain: "owl-crm-2026.firebaseapp.com",
-  projectId: "owl-crm-2026",
-  storageBucket: "owl-crm-2026.firebasestorage.app",
-  messagingSenderId: "838626160150",
-  appId: "1:838626160150:web:45e6bd35ceddeca37f0f37"
-};
+const CONFIG_URL = 'https://owl-crm-2026-default-rtdb.firebaseio.com/publicConfig/firebase.json';
+var _configPromise = null;
+function loadFirebaseConfig(){
+  if (!_configPromise) {
+    _configPromise = fetch(CONFIG_URL).then(function(r){
+      if (!r.ok) throw new Error('config indisponível');
+      return r.json();
+    }).then(function(cfg){
+      if (!cfg || typeof cfg.apiKey !== 'string' || !cfg.apiKey || typeof cfg.projectId !== 'string' || !cfg.projectId) throw new Error('config inválida');
+      return cfg;
+    });
+  }
+  return _configPromise;
+}
+function getFirebaseApp(cfg){
+  var apps = getApps();
+  return apps.length ? apps[0] : initializeApp(cfg);
+}
 
 const PRECO_BASE = 3600;
 const $ = function(s, r){ return (r || document).querySelector(s); };
@@ -361,14 +371,17 @@ form.addEventListener('submit', async function(e){
     if (bad) ok = false;
   });
   if (!ok){ msg.textContent = 'Preencha os campos obrigatórios para gerar o orçamento.'; return; }
-  if (FIREBASE_CONFIG.apiKey === 'PREENCHER'){
-    msg.textContent = 'A configuração do Firebase ainda não foi preenchida. Avise a equipe da Owl.';
+  var cfg;
+  try {
+    cfg = await loadFirebaseConfig();
+  } catch (e) {
+    msg.textContent = 'Não foi possível carregar a configuração. Verifique sua conexão e tente novamente.';
     return;
   }
   var btn = $('button[type="submit"]', form);
   btn.disabled = true; btn.textContent = 'Gerando orçamento...';
   try {
-    var app = initializeApp(FIREBASE_CONFIG);
+    var app = getFirebaseApp(cfg);
     var db = getFirestore(app);
     /* valida o cupom, se informado */
     var cupomRaw = form.elements['cupom'].value.trim();
