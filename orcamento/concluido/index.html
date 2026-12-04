@@ -284,23 +284,33 @@ addEventListener('scroll',function(){hd.classList.toggle('s',scrollY>10)},{passi
 </script>
 
 <script type="module">
-import { initializeApp } from 'firebase/app';
+import { initializeApp, getApps } from 'firebase/app';
 import { getFirestore, doc, getDoc } from 'firebase/firestore';
 
 /* ============================================================
-   CONFIGURAÇÃO DO FIREBASE — PREENCHER ANTES DE PUBLICAR
-   Copiar os valores de: Firebase Console > Configurações do
-   projeto > Seus apps > app Web (clubeowl). Sem esses valores
-   o formulário não salva e a página de concluído não carrega.
+   CONFIGURAÇÃO DO FIREBASE — CARREGADA EM TEMPO DE EXECUÇÃO
+   A config do app Web (projeto Owl CRM) é buscada do Realtime
+   Database, nó publicConfig/firebase (leitura pública), para
+   que nenhuma chave fique embutida no código do site.
    ============================================================ */
-const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyAKt9bzn2tyCfIkllZ6l4I_VB_M4ky5fIU",
-  authDomain: "owl-crm-2026.firebaseapp.com",
-  projectId: "owl-crm-2026",
-  storageBucket: "owl-crm-2026.firebasestorage.app",
-  messagingSenderId: "838626160150",
-  appId: "1:838626160150:web:45e6bd35ceddeca37f0f37"
-};
+const CONFIG_URL = 'https://owl-crm-2026-default-rtdb.firebaseio.com/publicConfig/firebase.json';
+var _configPromise = null;
+function loadFirebaseConfig(){
+  if (!_configPromise) {
+    _configPromise = fetch(CONFIG_URL).then(function(r){
+      if (!r.ok) throw new Error('config indisponível');
+      return r.json();
+    }).then(function(cfg){
+      if (!cfg || typeof cfg.apiKey !== 'string' || !cfg.apiKey || typeof cfg.projectId !== 'string' || !cfg.projectId) throw new Error('config inválida');
+      return cfg;
+    });
+  }
+  return _configPromise;
+}
+function getFirebaseApp(cfg){
+  var apps = getApps();
+  return apps.length ? apps[0] : initializeApp(cfg);
+}
 
 const PRECO_BASE = 3600;
 const PIX_CHAVE = '54.490.154/0001-38';
@@ -315,9 +325,17 @@ function pad(n){ return String(n).padStart(2, '0'); }
 async function main(){
   var id = new URLSearchParams(location.search).get('id');
   if (!id){ show('notfound'); return; }
-  if (FIREBASE_CONFIG.apiKey === 'PREENCHER'){ show('notfound'); return; }
+  var cfg;
   try {
-    var app = initializeApp(FIREBASE_CONFIG);
+    cfg = await loadFirebaseConfig();
+  } catch (e) {
+    $('#notfound .title').textContent = 'Não foi possível carregar seu orçamento.';
+    $('#notfound .lead').textContent = 'Verifique sua conexão e recarregue a página. Se o problema persistir, chame a gente no WhatsApp (84) 98717-9785.';
+    show('notfound');
+    return;
+  }
+  try {
+    var app = getFirebaseApp(cfg);
     var db = getFirestore(app);
     var snap = await getDoc(doc(db, 'orcamentos', id));
     if (!snap.exists()){ show('notfound'); return; }
